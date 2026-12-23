@@ -25,6 +25,12 @@
     background:radial-gradient(circle at 35% 30%, #ff9a4d, #c23a14 70%);
     box-shadow:0 8px 24px rgba(0,0,0,.45); touch-action:none; user-select:none; }
   #btnFire.on { transform:scale(.93); filter:brightness(1.25); }
+  /* Botón de jetpack grande, para el pulgar izquierdo: pulsado sube, suelto baja */
+  #btnJet { position:absolute; left:18px; bottom:22px; z-index:4; width:104px; height:104px;
+    border-radius:50%; border:3px solid rgba(255,255,255,.55); color:#fff; font-size:44px;
+    background:radial-gradient(circle at 35% 30%, #5ad08a, #177a45 70%);
+    box-shadow:0 8px 24px rgba(0,0,0,.45); touch-action:none; user-select:none; }
+  #btnJet.on { transform:scale(.93); filter:brightness(1.3); }
   #btnAuto { position:absolute; right:24px; bottom:126px; z-index:4; border-radius:999px;
     border:2px solid rgba(255,255,255,.5); color:#fff; font-weight:800; font-size:13px;
     padding:8px 12px; background:rgba(20,90,55,.85); touch-action:none; user-select:none; }
@@ -51,7 +57,7 @@
     border-radius:12px; padding:10px 16px; font-weight:700; font-size:14px;
     opacity:0; pointer-events:none; transition:opacity .25s; max-width:88vw; text-align:center; }
   #toast.show { opacity:1; }
-  #hint { position:absolute; left:16px; bottom:18px; z-index:3; pointer-events:none;
+  #hint { position:absolute; left:16px; bottom:138px; z-index:3; pointer-events:none;
     color:rgba(255,255,255,.92); font-weight:700; font-size:13px; text-shadow:0 1px 4px rgba(0,0,0,.6); }
   #overlay { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
     background:rgba(5,8,18,.55); z-index:5; padding:16px; }
@@ -73,7 +79,8 @@
     <span class="pill" id="power">Sin traje</span>
     <span class="pill">📏 <span id="dist">0</span>m</span>
   </div>
-  <div id="hint">🕹️ Pulgar izquierdo: muévete y vuela</div>
+  <div id="hint">🚀 Mantén pulsado para subir · suelta para bajar</div>
+  <button id="btnJet" aria-label="Jetpack: mantener para subir">🚀</button>
   <button id="btnAuto" aria-label="Disparo automático">🎯 Auto: SÍ</button>
   <button id="btnFire" aria-label="Disparar">🔥</button>
   <button id="btnFull" aria-label="Pantalla completa">⛶</button>
@@ -91,9 +98,9 @@
   <div id="card">
     <h1>🧌 Orco Jetpack</h1>
     <p>Esquiva rocas y enemigos, recoge <b>trajes y mejoras</b> y acaba con quien se te ponga delante.</p>
-    <p><b>Móvil:</b> pulgar izquierdo en la pantalla = joystick para moverte y volar.
+    <p><b>Móvil:</b> mantén pulsado el botón 🚀 para subir y suéltalo para bajar.
        El orco <b>dispara solo</b> a los enemigos; el botón 🔥 es para disparar tú también.<br>
-       <b>PC:</b> WASD o flechas para moverte y volar · J o clic para disparar</p>
+       <b>PC:</b> mantén Espacio o W para subir y suelta para bajar · J o clic para disparar</p>
     <p>🔥 Traje de fuego: bolas de fuego · ⚡ Traje eléctrico: rayos triples<br>
        🛡️ Escudo: te protege de un golpe · ❤️ Vida extra</p>
     <button id="start">Jugar</button>
@@ -117,7 +124,7 @@
   }
   window.addEventListener('resize', resize);
 
-  /* ---------- Entrada: teclado + joystick táctil multitáctil ---------- */
+  /* ---------- Entrada: teclado + botón de jetpack multitáctil ---------- */
   const keys = { back:false, fwd:false, jet:false, down:false, fire:false };
   const keyMap = {
     ArrowLeft:'back', KeyA:'back', ArrowRight:'fwd', KeyD:'fwd',
@@ -134,9 +141,9 @@
     if (k) { keys[k] = false; e.preventDefault(); }
   });
 
-  // Joystick dinámico: aparece donde apoyas el pulgar izquierdo.
+  // Botón de jetpack: mientras está pulsado el orco sube; al soltar, baja.
   // Cada dedo se sigue por su pointerId, así puedes volar y disparar a la vez.
-  const joy = { id:null, baseX:0, baseY:0, dx:0, dy:0 };
+  let jetPointers = 0;
   let firePointers = 0;
   let autoFire = true;
 
@@ -144,31 +151,26 @@
     const r = canvas.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
+  // Tocar la mitad izquierda de la pantalla también activa el jetpack.
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
     canvas.setPointerCapture(e.pointerId);
     const p = canvasPos(e);
-    if (p.x < W * 0.58 && joy.id === null) {
-      joy.id = e.pointerId;
-      joy.baseX = Math.max(70, Math.min(W*0.5, p.x));
-      joy.baseY = Math.max(90, Math.min(H-90, p.y));
-      joy.dx = 0; joy.dy = 0;
+    if (p.x < W * 0.5) {
+      jetPointers++;
+      canvas.dataset['jet_' + e.pointerId] = '1';
+      $('btnJet').classList.add('on');
     } else {
       firePointers++;
       canvas.dataset['fire_' + e.pointerId] = '1';
     }
   });
-  canvas.addEventListener('pointermove', e => {
-    if (e.pointerId !== joy.id) return;
-    const p = canvasPos(e);
-    let dx = (p.x - joy.baseX) / 55, dy = (p.y - joy.baseY) / 55;
-    const m = Math.hypot(dx, dy);
-    if (m > 1) { dx /= m; dy /= m; }
-    joy.dx = Math.abs(dx) < .12 ? 0 : dx;
-    joy.dy = Math.abs(dy) < .12 ? 0 : dy;
-  });
   function endPointer(e) {
-    if (e.pointerId === joy.id) { joy.id = null; joy.dx = 0; joy.dy = 0; }
+    if (canvas.dataset['jet_' + e.pointerId]) {
+      delete canvas.dataset['jet_' + e.pointerId];
+      jetPointers = Math.max(0, jetPointers - 1);
+      if (jetPointers === 0) $('btnJet').classList.remove('on');
+    }
     if (canvas.dataset['fire_' + e.pointerId]) {
       delete canvas.dataset['fire_' + e.pointerId];
       firePointers = Math.max(0, firePointers - 1);
@@ -177,6 +179,20 @@
   canvas.addEventListener('pointerup', endPointer);
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  const btnJet = $('btnJet');
+  btnJet.addEventListener('pointerdown', e => {
+    e.preventDefault(); btnJet.setPointerCapture(e.pointerId);
+    jetPointers++; btnJet.classList.add('on');
+  });
+  const jetOff = e => {
+    e.preventDefault();
+    jetPointers = Math.max(0, jetPointers-1);
+    if (jetPointers === 0) btnJet.classList.remove('on');
+  };
+  btnJet.addEventListener('pointerup', jetOff);
+  btnJet.addEventListener('pointercancel', jetOff);
+  btnJet.addEventListener('contextmenu', e => e.preventDefault());
 
   const btnFire = $('btnFire');
   btnFire.addEventListener('pointerdown', e => {
@@ -385,18 +401,14 @@
     state.score += dt * 6;
     state.muzzle = Math.max(0, state.muzzle - dt);
 
-    // Entrada combinada: joystick o teclado
-    const inX = joy.id !== null ? joy.dx : (keys.fwd ? 1 : 0) - (keys.back ? 1 : 0);
-    const inY = joy.id !== null ? joy.dy : (keys.down ? 1 : 0) - (keys.jet ? 1 : 0);
+    // El orco va fijo, un poco a la izquierda del centro de la pantalla.
+    p.x = W * 0.38;
+    p.vx = 0;
 
-    p.vx += inX * 1900 * dt;
-    p.vx *= Math.pow(.06, dt);
-    p.x += p.vx * dt;
-    p.x = Math.max(52, Math.min(W * .72, p.x));
-
-    const thrust = Math.max(0, -inY);           // 0..1 según empujes el joystick
-    p.vy += (1250 - thrust * 3400 + Math.max(0, inY) * 1500) * dt;
-    p.vy = Math.max(-460, Math.min(540, p.vy));
+    // Botón pulsado: sube. Botón suelto: baja por gravedad.
+    const thrust = (keys.jet || jetPointers > 0) ? 1 : 0;
+    p.vy += (thrust ? -2050 : 1250) * dt;
+    p.vy = Math.max(-430, Math.min(540, p.vy));
     p.y += p.vy * dt;
     if (p.y < 40) { p.y = 40; p.vy = Math.max(0, p.vy); }
     if (p.y > H - 44) { p.y = H - 44; p.vy = Math.min(0, p.vy); }
@@ -856,23 +868,6 @@
 
     drawOrc(state.player.x, state.player.y);
     ctx.restore();
-
-    // Joystick visual
-    if (joy.id !== null) {
-      ctx.fillStyle = 'rgba(255,255,255,.16)';
-      ctx.beginPath(); ctx.arc(joy.baseX,joy.baseY,58,0,Math.PI*2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,.85)';
-      ctx.beginPath(); ctx.arc(joy.baseX+joy.dx*40, joy.baseY+joy.dy*40, 26, 0, Math.PI*2); ctx.fill();
-      ctx.font = '22px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
-      ctx.fillText('🕹️', joy.baseX+joy.dx*40, joy.baseY+joy.dy*40+1);
-    } else if (state.running) {
-      ctx.fillStyle = 'rgba(255,255,255,.13)';
-      ctx.beginPath(); ctx.arc(86,H-96,52,0,Math.PI*2); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2.5; ctx.stroke();
-      ctx.font = '30px system-ui'; ctx.textAlign='center'; ctx.textBaseline='middle';
-      ctx.fillText('🕹️', 86, H-95);
-    }
 
     // Viñeta
     const vg = ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.42,W/2,H/2,Math.max(W,H)*.78);
